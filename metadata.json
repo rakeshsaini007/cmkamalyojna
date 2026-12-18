@@ -1,0 +1,6 @@
+{
+  "name": "CMKAMAL EHRMS Data Portal",
+  "description": "Employee EHRMS lookup and CMKAMAL application entry portal synced with Google Sheets via Google Apps Script.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
