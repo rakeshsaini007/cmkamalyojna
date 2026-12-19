@@ -1,5 +1,10 @@
 import { APPS_SCRIPT_URL } from '../config';
-import { LookupResponse, SaveUpdateResponse } from '../types';
+import {
+  LookupResponse,
+  MasterReportFilter,
+  MasterReportResponse,
+  SaveUpdateResponse,
+} from '../types';
 
 const STORAGE_KEY = 'cmkamal_apps_script_url';
 const PLACEHOLDER_URL = 'YOUR_GOOGLE_APPS_SCRIPT_DEPLOY_URL_HERE';
@@ -151,4 +156,33 @@ export async function updateExistingRecord(payload: {
     throw new Error(`Server returned HTTP ${response.status}.`);
   }
   return parseJsonResponse<SaveUpdateResponse>(response);
+}
+
+export async function fetchMasterReport(payload: {
+  password: string;
+  maxApplications: MasterReportFilter;
+}): Promise<MasterReportResponse> {
+  const url = getConfiguredScriptUrl();
+  if (!url) {
+    throw new Error(
+      'Google Apps Script Deploy URL is not configured. Add it in src/config.ts.'
+    );
+  }
+
+  const response = await fetch(url, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'text/plain;charset=utf-8',
+    },
+    body: JSON.stringify({
+      action: 'masterReport',
+      password: payload.password,
+      maxApplications: payload.maxApplications,
+    }),
+  });
+
+  if (!response.ok) {
+    throw new Error(`Server returned HTTP ${response.status}.`);
+  }
+  return parseJsonResponse<MasterReportResponse>(response);
 }

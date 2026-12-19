@@ -1,8 +1,9 @@
 import React, { useMemo, useState } from 'react';
-import { Search, Plus, AlertCircle } from 'lucide-react';
+import { Search, Plus, AlertCircle, FileDown } from 'lucide-react';
 import { AlertModal } from './components/AlertModal';
 import { ApplicationCard } from './components/ApplicationCard';
 import { EmployeeMasterCard } from './components/EmployeeMasterCard';
+import { MasterReportModal } from './components/MasterReportModal';
 import { ScriptSetupView } from './components/ScriptSetupView';
 import {
   getConfiguredScriptUrl,
@@ -34,6 +35,7 @@ export default function App() {
     title: '',
     message: '',
   });
+  const [reportModalOpen, setReportModalOpen] = useState(false);
 
   const configuredUrl = getConfiguredScriptUrl();
 
@@ -312,6 +314,15 @@ export default function App() {
           >
             CMKAMAL Portal
           </button>
+
+          <button
+            type="button"
+            onClick={() => setReportModalOpen(true)}
+            className="min-h-[38px] inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-semibold text-indigo-950 bg-white hover:bg-indigo-50 rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+          >
+            <FileDown className="w-3.5 h-3.5 shrink-0" />
+            <span>Download PDF</span>
+          </button>
         </div>
       </header>
 
@@ -455,6 +466,19 @@ export default function App() {
           </>
         )}
       </main>
+
+      <MasterReportModal
+        open={reportModalOpen}
+        onClose={() => setReportModalOpen(false)}
+        onSuccess={(message) =>
+          setAlertModal({
+            open: true,
+            type: 'save',
+            title: 'PDF Downloaded',
+            message,
+          })
+        }
+      />
 
       <AlertModal
         alert={alertModal}

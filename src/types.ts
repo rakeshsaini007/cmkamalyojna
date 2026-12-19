@@ -57,3 +57,24 @@ export interface AlertModalState {
   applicantName?: string;
   timestamp?: string;
 }
+
+export type MasterReportFilter = 1 | 5 | 10;
+
+export interface MasterReportRow extends EmployeeMaster {
+  totalApplications: number;
+}
+
+export interface MasterReportData {
+  rows: MasterReportRow[];
+  totalMasterCount: number;
+  filteredCount: number;
+  totalApplicationsInSheet: number;
+  maxApplications: MasterReportFilter;
+  generatedAt: string;
+}
+
+export interface MasterReportResponse {
+  success: boolean;
+  error?: string;
+  report?: MasterReportData;
+}

@@ -15,6 +15,7 @@ var DATA_SHEET_NAME = "Data";
 var APPLICATION_PREFIX = "CMKAMAL";
 var APPLICATION_DIGITS = 13;
 var TIMEZONE = "Asia/Kolkata";
+var ADMIN_REPORT_PASSWORD = "Admin@2027";
 
 var HEADERS = {
   EHRMS: "कर्मचारी का EHRMS कोड",
@@ -387,6 +388,72 @@ function syncAllMasterTotals() {
   return { updatedRows: output.length, totalApplicationsCount: totalApplicationsCount };
 }
 
+function getMasterReportData(masterSheet, dataSheet, maxApplications) {
+  var dataCols = ensureDataHeaders(dataSheet);
+  var masterCols = getMasterColumns(masterSheet);
+  if (masterCols.ehrms === -1) {
+    throw new Error("Could not find '" + HEADERS.EHRMS + "' column in Master sheet.");
+  }
+
+  var counts = {};
+  var totalApplicationsInSheet = 0;
+  var dataLastRow = dataSheet.getLastRow();
+  if (dataLastRow >= 2 && dataCols.ehrms !== -1) {
+    var dataEhrmsVals = dataSheet.getRange(2, dataCols.ehrms + 1, dataLastRow - 1, 1).getDisplayValues();
+    for (var i = 0; i < dataEhrmsVals.length; i++) {
+      var code = String(dataEhrmsVals[i][0] || "").trim();
+      if (code) {
+        counts[code] = (counts[code] || 0) + 1;
+        totalApplicationsInSheet++;
+      }
+    }
+  }
+
+  var masterLastRow = masterSheet.getLastRow();
+  var rows = [];
+  var totalMasterCount = 0;
+
+  if (masterLastRow >= 2) {
+    var masterValues = masterSheet.getRange(2, 1, masterLastRow - 1, masterSheet.getLastColumn()).getDisplayValues();
+    for (var r = 0; r < masterValues.length; r++) {
+      var row = masterValues[r];
+      var ehrms = String(row[masterCols.ehrms] || "").trim();
+      if (!ehrms) continue;
+
+      totalMasterCount++;
+      var appCount = counts[ehrms] || 0;
+      if (appCount < maxApplications) {
+        rows.push({
+          ehrmsCode: ehrms,
+          employeeName: masterCols.employeeName !== -1 ? String(row[masterCols.employeeName] || "").trim() : "",
+          designation: masterCols.designation !== -1 ? String(row[masterCols.designation] || "").trim() : "",
+          workPlace: masterCols.workPlace !== -1 ? String(row[masterCols.workPlace] || "").trim() : "",
+          nyayPanchayat: masterCols.nyayPanchayat !== -1 ? String(row[masterCols.nyayPanchayat] || "").trim() : "",
+          mobile: masterCols.mobile !== -1 ? String(row[masterCols.mobile] || "").trim() : "",
+          totalApplications: appCount
+        });
+      }
+    }
+  }
+
+  // Sort by lowest application count first, then by Employee Name
+  rows.sort(function (a, b) {
+    if (a.totalApplications !== b.totalApplications) {
+      return a.totalApplications - b.totalApplications;
+    }
+    return a.employeeName.localeCompare(b.employeeName);
+  });
+
+  return {
+    rows: rows,
+    totalMasterCount: totalMasterCount,
+    filteredCount: rows.length,
+    totalApplicationsInSheet: totalApplicationsInSheet,
+    maxApplications: maxApplications,
+    generatedAt: Utilities.formatDate(new Date(), TIMEZONE, "dd/MM/yyyy hh:mm:ss a")
+  };
+}
+
 function getNextApplicationNo(dataSheet, dataCols) {
   var lastRow = dataSheet.getLastRow();
   var maxNum = 0;
@@ -560,11 +627,6 @@ function doPost(e) {
     var rawBody = (e && e.postData && e.postData.contents) ? e.postData.contents : "{}";
     var payload = JSON.parse(rawBody);
     var action = String(payload.action || "").trim();
-    var ehrmsCode = String(payload.ehrmsCode || "").trim();
-
-    if (!ehrmsCode) {
-      return jsonResponse({ success: false, error: "EHRMS Code is mandatory." });
-    }
 
     var ss = SpreadsheetApp.getActiveSpreadsheet();
     var masterSheet = ss.getSheetByName(MASTER_SHEET_NAME);
@@ -572,6 +634,36 @@ function doPost(e) {
 
     if (!masterSheet || !dataSheet) {
       return jsonResponse({ success: false, error: "Required sheets ('Master' / 'Data') not found." });
+    }
+
+    if (action === "masterReport") {
+      var suppliedPassword = String(payload.password || "");
+      if (suppliedPassword !== ADMIN_REPORT_PASSWORD) {
+        return jsonResponse({
+          success: false,
+          error: "गलत पासवर्ड (Invalid admin password)."
+        });
+      }
+
+      var maxApps = Number(payload.maxApplications);
+      if (maxApps !== 1 && maxApps !== 5 && maxApps !== 10) {
+        return jsonResponse({
+          success: false,
+          error: "Invalid filter selected. Allowed values: less than 1, 5, or 10."
+        });
+      }
+
+      var report = getMasterReportData(masterSheet, dataSheet, maxApps);
+      return jsonResponse({
+        success: true,
+        report: report
+      });
+    }
+
+    var ehrmsCode = String(payload.ehrmsCode || "").trim();
+
+    if (!ehrmsCode) {
+      return jsonResponse({ success: false, error: "EHRMS Code is mandatory." });
     }
 
     var employee = findMasterEmployee(masterSheet, ehrmsCode);
