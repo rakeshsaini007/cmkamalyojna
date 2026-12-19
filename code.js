@@ -197,8 +197,8 @@ function updateMasterTotalForUser(masterSheet, dataSheet, dataCols, ehrmsCode, m
  */
 function onOpen() {
   SpreadsheetApp.getUi()
-    .createMenu("CMKAMAL Tools")
-    .addItem("Update Total Applications (Master)", "syncAllMasterTotalsWithAlert")
+    .createMenu("⭐ CMKAMAL TOOLS")
+    .addItem("🔄 Update Total Applications (Master)", "syncAllMasterTotalsWithAlert")
     .addToUi();
 }
 
