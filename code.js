@@ -23,6 +23,7 @@ var HEADERS = {
   WORKPLACE: "कार्यरत स्थल का नाम",
   NYAY_PANCHAYAT: "न्याय पंचायत",
   MOBILE: "मोबाईल नं०",
+  TOTAL_APPLICATIONS: "किए गए कुल आवेदन",
   APPLICANT_NAME: "आवेदिका का नाम",
   APPLICATION_NO: "आवेदन संख्या",
   TIMESTAMP: "TIMESTAMP"
@@ -70,8 +71,26 @@ function getMasterColumns(masterSheet) {
     designation: findColumnIndex(map, HEADERS.DESIGNATION, ["DESIGNATION"]),
     workPlace: findColumnIndex(map, HEADERS.WORKPLACE, ["WORKPLACE", "SCHOOL NAME"]),
     nyayPanchayat: findColumnIndex(map, HEADERS.NYAY_PANCHAYAT, ["NYAY PANCHAYAT"]),
-    mobile: findColumnIndex(map, HEADERS.MOBILE, ["मोबाइल नं०", "MOBILE", "MOBILE NO"])
+    mobile: findColumnIndex(map, HEADERS.MOBILE, ["मोबाइल नं०", "MOBILE", "MOBILE NO"]),
+    totalApplications: findColumnIndex(map, HEADERS.TOTAL_APPLICATIONS, [
+      "TOTAL APPLICATIONS",
+      "TOTAL APPLICATION",
+      "कुल आवेदन",
+      "TOTAL"
+    ])
   };
+}
+
+function ensureMasterTotalColumn(masterSheet) {
+  var cols = getMasterColumns(masterSheet);
+  if (cols.totalApplications === -1) {
+    var nextCol = Math.max(1, masterSheet.getLastColumn() + 1);
+    var headerCell = masterSheet.getRange(1, nextCol);
+    headerCell.setValue(HEADERS.TOTAL_APPLICATIONS);
+    headerCell.setFontWeight("bold");
+    cols.totalApplications = nextCol - 1;
+  }
+  return cols;
 }
 
 function ensureDataHeaders(dataSheet) {
@@ -132,6 +151,7 @@ function findMasterEmployee(masterSheet, ehrmsCode) {
     var rowEhrms = String(row[cols.ehrms] || "").trim();
     if (rowEhrms && rowEhrms === target) {
       return {
+        rowIndex: i + 2,
         ehrmsCode: rowEhrms,
         employeeName: cols.employeeName !== -1 ? String(row[cols.employeeName] || "").trim() : "",
         designation: cols.designation !== -1 ? String(row[cols.designation] || "").trim() : "",
@@ -142,6 +162,86 @@ function findMasterEmployee(masterSheet, ehrmsCode) {
     }
   }
   return null;
+}
+
+function updateMasterTotalForUser(masterSheet, dataSheet, dataCols, ehrmsCode, masterRowIndex) {
+  var masterCols = ensureMasterTotalColumn(masterSheet);
+  var target = String(ehrmsCode || "").trim();
+  var count = 0;
+
+  var dataLastRow = dataSheet.getLastRow();
+  if (dataLastRow >= 2 && dataCols.ehrms !== -1) {
+    var ehrmsValues = dataSheet.getRange(2, dataCols.ehrms + 1, dataLastRow - 1, 1).getDisplayValues();
+    for (var i = 0; i < ehrmsValues.length; i++) {
+      if (String(ehrmsValues[i][0] || "").trim() === target) {
+        count++;
+      }
+    }
+  }
+
+  var resolvedMasterRow = masterRowIndex;
+  if (!resolvedMasterRow || resolvedMasterRow < 2) {
+    var found = findMasterEmployee(masterSheet, target);
+    if (!found) return count;
+    resolvedMasterRow = found.rowIndex;
+  }
+
+  var targetCell = masterSheet.getRange(resolvedMasterRow, masterCols.totalApplications + 1);
+  targetCell.setNumberFormat("0");
+  targetCell.setValue(count);
+  return count;
+}
+
+/**
+ * Run this function once manually from the Apps Script Editor
+ * (or call ?action=syncTotals) to backfill 'किए गए कुल आवेदन' for all existing users.
+ */
+function syncAllMasterTotals() {
+  var ss = SpreadsheetApp.getActiveSpreadsheet();
+  var masterSheet = ss.getSheetByName(MASTER_SHEET_NAME);
+  var dataSheet = ss.getSheetByName(DATA_SHEET_NAME);
+
+  if (!masterSheet) {
+    throw new Error("Sheet '" + MASTER_SHEET_NAME + "' not found.");
+  }
+  if (!dataSheet) {
+    throw new Error("Sheet '" + DATA_SHEET_NAME + "' not found.");
+  }
+
+  var dataCols = ensureDataHeaders(dataSheet);
+  var masterCols = ensureMasterTotalColumn(masterSheet);
+  if (masterCols.ehrms === -1) {
+    throw new Error("Could not find '" + HEADERS.EHRMS + "' column in Master sheet.");
+  }
+
+  var counts = {};
+  var dataLastRow = dataSheet.getLastRow();
+  if (dataLastRow >= 2 && dataCols.ehrms !== -1) {
+    var dataEhrmsVals = dataSheet.getRange(2, dataCols.ehrms + 1, dataLastRow - 1, 1).getDisplayValues();
+    for (var i = 0; i < dataEhrmsVals.length; i++) {
+      var code = String(dataEhrmsVals[i][0] || "").trim();
+      if (code) {
+        counts[code] = (counts[code] || 0) + 1;
+      }
+    }
+  }
+
+  var masterLastRow = masterSheet.getLastRow();
+  if (masterLastRow < 2) {
+    return 0;
+  }
+
+  var masterEhrmsVals = masterSheet.getRange(2, masterCols.ehrms + 1, masterLastRow - 1, 1).getDisplayValues();
+  var output = [];
+  for (var r = 0; r < masterEhrmsVals.length; r++) {
+    var mCode = String(masterEhrmsVals[r][0] || "").trim();
+    output.push([mCode ? (counts[mCode] || 0) : ""]);
+  }
+
+  var targetRange = masterSheet.getRange(2, masterCols.totalApplications + 1, output.length, 1);
+  targetRange.setNumberFormat("0");
+  targetRange.setValues(output);
+  return output.length;
 }
 
 function getNextApplicationNo(dataSheet, dataCols) {
@@ -270,6 +370,14 @@ function doGet(e) {
       });
     }
 
+    if (action === "syncTotals") {
+      var syncedRows = syncAllMasterTotals();
+      return jsonResponse({
+        success: true,
+        message: "Updated total applications for " + syncedRows + " Master rows."
+      });
+    }
+
     var ehrms = String(params.ehrms || "").trim();
     if (!ehrms) {
       return jsonResponse({ success: false, error: "Please enter EHRMS Code." });
@@ -362,6 +470,13 @@ function doPost(e) {
       range.setNumberFormat("@");
       range.setValues([newRow]);
 
+      var totalApplications = updateMasterTotalForUser(
+        masterSheet,
+        dataSheet,
+        dataCols,
+        employee.ehrmsCode,
+        employee.rowIndex
+      );
       var nextSeqAfterSave = getNextApplicationNo(dataSheet, dataCols);
 
       return jsonResponse({
@@ -379,6 +494,7 @@ function doPost(e) {
           applicationNo: validated.applicationNo,
           timestamp: createdTimestamp
         },
+        totalApplications: totalApplications,
         nextApplicationNo: nextSeqAfterSave
       });
     }
@@ -440,6 +556,13 @@ function doPost(e) {
       appNoCell.setNumberFormat("@");
       appNoCell.setValue(validated.applicationNo);
 
+      var totalAfterUpdate = updateMasterTotalForUser(
+        masterSheet,
+        dataSheet,
+        dataCols,
+        employee.ehrmsCode,
+        employee.rowIndex
+      );
       var nextSeqAfterUpdate = getNextApplicationNo(dataSheet, dataCols);
 
       return jsonResponse({
@@ -457,6 +580,7 @@ function doPost(e) {
           applicationNo: validated.applicationNo,
           timestamp: existingTimestamp
         },
+        totalApplications: totalAfterUpdate,
         nextApplicationNo: nextSeqAfterUpdate
       });
     }
