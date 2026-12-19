@@ -160,7 +160,7 @@ export async function updateExistingRecord(payload: {
 
 export async function fetchMasterReport(payload: {
   password: string;
-  maxApplications: MasterReportFilter;
+  filter: MasterReportFilter;
 }): Promise<MasterReportResponse> {
   const url = getConfiguredScriptUrl();
   if (!url) {
@@ -177,7 +177,7 @@ export async function fetchMasterReport(payload: {
     body: JSON.stringify({
       action: 'masterReport',
       password: payload.password,
-      maxApplications: payload.maxApplications,
+      filter: payload.filter,
     }),
   });
 

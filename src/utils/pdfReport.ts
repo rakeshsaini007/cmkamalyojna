@@ -226,7 +226,13 @@ export async function downloadMasterReportPdf(report: MasterReportData): Promise
   const pdfWidth = pdf.internal.pageSize.getWidth();
   const pdfHeight = pdf.internal.pageSize.getHeight();
 
-  const filterLabel = `आवेदन संख्या < ${report.maxApplications} (Less than ${report.maxApplications} applications)`;
+  const filterLabel =
+    report.filterLabel ||
+    (report.filter === 'lt1'
+      ? 'आवेदन संख्या < 1 (0 applications)'
+      : report.filter === 'gt1_lt6'
+        ? 'आवेदन संख्या > 1 और < 6 (2–5 applications)'
+        : 'आवेदन संख्या > 5 और < 10 (6–9 applications)');
 
   for (let p = 0; p < totalPages; p++) {
     ctx.setTransform(SCALE, 0, 0, SCALE, 0, 0);
@@ -304,7 +310,7 @@ export async function downloadMasterReportPdf(report: MasterReportData): Promise
       ctx.textBaseline = 'middle';
       ctx.font = `500 14px ${FONT_STACK}`;
       ctx.fillText(
-        `No employees found with fewer than ${report.maxApplications} application(s).`,
+        `No employees found matching filter: ${filterLabel}.`,
         MARGIN_X + CONTENT_WIDTH / 2,
         y + 36
       );
@@ -389,7 +395,13 @@ export async function downloadMasterReportPdf(report: MasterReportData): Promise
   }
 
   const dateStamp = new Date().toISOString().slice(0, 10);
-  const fileName = `Master_Report_Less_Than_${report.maxApplications}_${dateStamp}.pdf`;
+  const fileSuffix =
+    report.filter === 'lt1'
+      ? 'Less_Than_1'
+      : report.filter === 'gt1_lt6'
+        ? 'Between_2_And_5'
+        : 'Between_6_And_9';
+  const fileName = `Master_Report_${fileSuffix}_${dateStamp}.pdf`;
   pdf.save(fileName);
   return fileName;
 }

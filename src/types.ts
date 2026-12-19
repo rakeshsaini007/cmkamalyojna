@@ -58,7 +58,7 @@ export interface AlertModalState {
   timestamp?: string;
 }
 
-export type MasterReportFilter = 1 | 5 | 10;
+export type MasterReportFilter = 'lt1' | 'gt1_lt6' | 'gt5_lt10';
 
 export interface MasterReportRow extends EmployeeMaster {
   totalApplications: number;
@@ -69,7 +69,8 @@ export interface MasterReportData {
   totalMasterCount: number;
   filteredCount: number;
   totalApplicationsInSheet: number;
-  maxApplications: MasterReportFilter;
+  filter: MasterReportFilter;
+  filterLabel: string;
   generatedAt: string;
 }
 

@@ -10,10 +10,10 @@ interface MasterReportModalProps {
   onSuccess: (message: string) => void;
 }
 
-const FILTER_OPTIONS: { value: MasterReportFilter; label: string; hint: string }[] = [
-  { value: 1, label: 'Less than 1', hint: '0 applications' },
-  { value: 5, label: 'Less than 5', hint: '0–4 applications' },
-  { value: 10, label: 'Less than 10', hint: '0–9 applications' },
+const FILTER_OPTIONS: { value: MasterReportFilter; label: string; hint: string; description: string }[] = [
+  { value: 'lt1', label: 'Less than 1', hint: '0 applications', description: 'fewer than 1' },
+  { value: 'gt1_lt6', label: '> 1 and < 6', hint: '2–5 applications', description: 'between 2 and 5' },
+  { value: 'gt5_lt10', label: '> 5 and < 10', hint: '6–9 applications', description: 'between 6 and 9' },
 ];
 
 export const MasterReportModal: React.FC<MasterReportModalProps> = ({
@@ -21,7 +21,7 @@ export const MasterReportModal: React.FC<MasterReportModalProps> = ({
   onClose,
   onSuccess,
 }) => {
-  const [selectedFilter, setSelectedFilter] = useState<MasterReportFilter>(1);
+  const [selectedFilter, setSelectedFilter] = useState<MasterReportFilter>('lt1');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [status, setStatus] = useState<string | null>(null);
@@ -60,7 +60,7 @@ export const MasterReportModal: React.FC<MasterReportModalProps> = ({
     try {
       const response = await fetchMasterReport({
         password,
-        maxApplications: selectedFilter,
+        filter: selectedFilter,
       });
 
       if (!response.success || !response.report) {
@@ -71,12 +71,13 @@ export const MasterReportModal: React.FC<MasterReportModalProps> = ({
 
       setStatus(`Generating PDF (${response.report.filteredCount} employees)...`);
       const fileName = await downloadMasterReportPdf(response.report);
+      const selectedMeta = FILTER_OPTIONS.find((opt) => opt.value === selectedFilter);
 
       setPassword('');
       setStatus(null);
       onClose();
       onSuccess(
-        `Downloaded ${fileName} with ${response.report.filteredCount} employee(s) having fewer than ${selectedFilter} application(s).`
+        `Downloaded ${fileName} with ${response.report.filteredCount} employee(s) having ${selectedMeta?.description || 'matching'} application(s).`
       );
     } catch (err) {
       setStatus(null);

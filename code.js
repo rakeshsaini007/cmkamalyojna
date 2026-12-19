@@ -388,7 +388,21 @@ function syncAllMasterTotals() {
   return { updatedRows: output.length, totalApplicationsCount: totalApplicationsCount };
 }
 
-function getMasterReportData(masterSheet, dataSheet, maxApplications) {
+function matchesReportFilter(appCount, filter) {
+  if (filter === "lt1") return appCount < 1;
+  if (filter === "gt1_lt6") return appCount > 1 && appCount < 6;
+  if (filter === "gt5_lt10") return appCount > 5 && appCount < 10;
+  return false;
+}
+
+function getReportFilterLabel(filter) {
+  if (filter === "lt1") return "आवेदन संख्या < 1 (0 applications)";
+  if (filter === "gt1_lt6") return "आवेदन संख्या > 1 और < 6 (2–5 applications)";
+  if (filter === "gt5_lt10") return "आवेदन संख्या > 5 और < 10 (6–9 applications)";
+  return filter;
+}
+
+function getMasterReportData(masterSheet, dataSheet, filter) {
   var dataCols = ensureDataHeaders(dataSheet);
   var masterCols = getMasterColumns(masterSheet);
   if (masterCols.ehrms === -1) {
@@ -422,7 +436,7 @@ function getMasterReportData(masterSheet, dataSheet, maxApplications) {
 
       totalMasterCount++;
       var appCount = counts[ehrms] || 0;
-      if (appCount < maxApplications) {
+      if (matchesReportFilter(appCount, filter)) {
         rows.push({
           ehrmsCode: ehrms,
           employeeName: masterCols.employeeName !== -1 ? String(row[masterCols.employeeName] || "").trim() : "",
@@ -449,7 +463,8 @@ function getMasterReportData(masterSheet, dataSheet, maxApplications) {
     totalMasterCount: totalMasterCount,
     filteredCount: rows.length,
     totalApplicationsInSheet: totalApplicationsInSheet,
-    maxApplications: maxApplications,
+    filter: filter,
+    filterLabel: getReportFilterLabel(filter),
     generatedAt: Utilities.formatDate(new Date(), TIMEZONE, "dd/MM/yyyy hh:mm:ss a")
   };
 }
@@ -645,15 +660,15 @@ function doPost(e) {
         });
       }
 
-      var maxApps = Number(payload.maxApplications);
-      if (maxApps !== 1 && maxApps !== 5 && maxApps !== 10) {
+      var filterKey = String(payload.filter || "").trim();
+      if (filterKey !== "lt1" && filterKey !== "gt1_lt6" && filterKey !== "gt5_lt10") {
         return jsonResponse({
           success: false,
-          error: "Invalid filter selected. Allowed values: less than 1, 5, or 10."
+          error: "Invalid filter selected. Allowed filters: lt1, gt1_lt6, gt5_lt10."
         });
       }
 
-      var report = getMasterReportData(masterSheet, dataSheet, maxApps);
+      var report = getMasterReportData(masterSheet, dataSheet, filterKey);
       return jsonResponse({
         success: true,
         report: report
