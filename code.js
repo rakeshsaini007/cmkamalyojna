@@ -193,6 +193,39 @@ function updateMasterTotalForUser(masterSheet, dataSheet, dataCols, ehrmsCode, m
 }
 
 /**
+ * Adds a custom menu button in Google Sheets when the spreadsheet is opened.
+ */
+function onOpen() {
+  SpreadsheetApp.getUi()
+    .createMenu("CMKAMAL Tools")
+    .addItem("Update Total Applications (Master)", "syncAllMasterTotalsWithAlert")
+    .addToUi();
+}
+
+/**
+ * Assign this function to a Drawing button inside the "Master" sheet
+ * (Insert -> Drawing -> Save and Close -> click 3 dots -> Assign script -> syncAllMasterTotalsWithAlert)
+ * or run it from the "CMKAMAL Tools" menu.
+ */
+function syncAllMasterTotalsWithAlert() {
+  var ui = SpreadsheetApp.getUi();
+  try {
+    var result = syncAllMasterTotals();
+    ui.alert(
+      "Updated Successfully",
+      "Updated 'किए गए कुल आवेदन' for " + result.updatedRows + " employee(s) in Master sheet.\nTotal applications counted: " + result.totalApplicationsCount,
+      ui.ButtonSet.OK
+    );
+  } catch (err) {
+    ui.alert(
+      "Update Failed",
+      err && err.message ? err.message : String(err),
+      ui.ButtonSet.OK
+    );
+  }
+}
+
+/**
  * Run this function once manually from the Apps Script Editor
  * (or call ?action=syncTotals) to backfill 'किए गए कुल आवेदन' for all existing users.
  */
@@ -215,6 +248,7 @@ function syncAllMasterTotals() {
   }
 
   var counts = {};
+  var totalApplicationsCount = 0;
   var dataLastRow = dataSheet.getLastRow();
   if (dataLastRow >= 2 && dataCols.ehrms !== -1) {
     var dataEhrmsVals = dataSheet.getRange(2, dataCols.ehrms + 1, dataLastRow - 1, 1).getDisplayValues();
@@ -222,13 +256,14 @@ function syncAllMasterTotals() {
       var code = String(dataEhrmsVals[i][0] || "").trim();
       if (code) {
         counts[code] = (counts[code] || 0) + 1;
+        totalApplicationsCount++;
       }
     }
   }
 
   var masterLastRow = masterSheet.getLastRow();
   if (masterLastRow < 2) {
-    return 0;
+    return { updatedRows: 0, totalApplicationsCount: totalApplicationsCount };
   }
 
   var masterEhrmsVals = masterSheet.getRange(2, masterCols.ehrms + 1, masterLastRow - 1, 1).getDisplayValues();
@@ -241,7 +276,7 @@ function syncAllMasterTotals() {
   var targetRange = masterSheet.getRange(2, masterCols.totalApplications + 1, output.length, 1);
   targetRange.setNumberFormat("0");
   targetRange.setValues(output);
-  return output.length;
+  return { updatedRows: output.length, totalApplicationsCount: totalApplicationsCount };
 }
 
 function getNextApplicationNo(dataSheet, dataCols) {
@@ -371,10 +406,10 @@ function doGet(e) {
     }
 
     if (action === "syncTotals") {
-      var syncedRows = syncAllMasterTotals();
+      var syncResult = syncAllMasterTotals();
       return jsonResponse({
         success: true,
-        message: "Updated total applications for " + syncedRows + " Master rows."
+        message: "Updated total applications for " + syncResult.updatedRows + " Master rows (" + syncResult.totalApplicationsCount + " total applications)."
       });
     }
 
