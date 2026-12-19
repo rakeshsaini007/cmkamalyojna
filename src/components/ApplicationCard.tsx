@@ -11,6 +11,7 @@ import {
 interface ApplicationCardProps {
   card: ApplicationCardState;
   canRemoveUnsaved: boolean;
+  isDuplicate?: boolean;
   onChange: (localId: string, field: 'applicantName' | 'applicationNo', value: string) => void;
   onResetAutoAppNo: (localId: string) => void;
   onSubmitOrUpdate: (localId: string) => void;
@@ -20,6 +21,7 @@ interface ApplicationCardProps {
 export const ApplicationCard: React.FC<ApplicationCardProps> = ({
   card,
   canRemoveUnsaved,
+  isDuplicate = false,
   onChange,
   onResetAutoAppNo,
   onSubmitOrUpdate,
@@ -31,7 +33,11 @@ export const ApplicationCard: React.FC<ApplicationCardProps> = ({
   });
 
   const applicantError = validateApplicantName(card.applicantName);
-  const applicationNoError = validateApplicationNo(card.applicationNo);
+  const applicationNoError =
+    validateApplicationNo(card.applicationNo) ||
+    (isDuplicate
+      ? 'यह आवेदन संख्या पहले से मौजूद है — दो आवेदन संख्या समान नहीं हो सकतीं। (Duplicate application number not allowed.)'
+      : null);
 
   const masterFieldsValid =
     Boolean(card.ehrmsCode.trim()) &&
@@ -178,14 +184,14 @@ export const ApplicationCard: React.FC<ApplicationCardProps> = ({
               }}
               onBlur={() => setTouched((prev) => ({ ...prev, applicationNo: true }))}
               className={`w-full min-h-[44px] px-3.5 py-2.5 text-sm font-mono tabular-nums font-medium uppercase rounded-xl border bg-white text-slate-900 focus:outline-none focus:ring-2 transition-colors ${
-                touched.applicationNo && applicationNoError
+                (isDuplicate || touched.applicationNo) && applicationNoError
                   ? 'border-red-400 focus:ring-red-200 focus:border-red-500'
                   : isSaved
                     ? 'border-emerald-300 focus:ring-emerald-100 focus:border-emerald-700'
                     : 'border-amber-300 focus:ring-blue-100 focus:border-blue-700'
               }`}
             />
-            {touched.applicationNo && applicationNoError ? (
+            {(isDuplicate || touched.applicationNo) && applicationNoError ? (
               <p className="mt-1.5 text-xs text-red-700 font-medium">{applicationNoError}</p>
             ) : (
               <p className="mt-1.5 text-xs text-slate-600">

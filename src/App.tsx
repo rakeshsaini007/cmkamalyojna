@@ -158,6 +158,23 @@ export default function App() {
     const target = cards.find((c) => c.localId === localId);
     if (!target) return;
 
+    const normalizedTargetAppNo = target.applicationNo.replace(/\s+/g, '').toUpperCase();
+    const hasLocalDuplicate = cards.some(
+      (c) =>
+        c.localId !== localId &&
+        c.applicationNo.replace(/\s+/g, '').toUpperCase() === normalizedTargetAppNo
+    );
+
+    if (hasLocalDuplicate) {
+      setAlertModal({
+        open: true,
+        type: 'error',
+        title: 'Duplicate आवेदन संख्या',
+        message: `आवेदन संख्या '${normalizedTargetAppNo}' पहले से किसी अन्य कार्ड में दर्ज है। दो आवेदन संख्या समान नहीं हो सकतीं।`,
+      });
+      return;
+    }
+
     setCards((prev) =>
       prev.map((c) => (c.localId === localId ? { ...c, isSubmitting: true } : c))
     );
@@ -268,6 +285,20 @@ export default function App() {
 
   const savedCount = useMemo(() => cards.filter((c) => c.isSaved).length, [cards]);
   const unsavedCount = useMemo(() => cards.filter((c) => !c.isSaved).length, [cards]);
+  const duplicateAppNos = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const card of cards) {
+      const norm = card.applicationNo.replace(/\s+/g, '').toUpperCase();
+      if (norm) {
+        counts.set(norm, (counts.get(norm) || 0) + 1);
+      }
+    }
+    const dups = new Set<string>();
+    counts.forEach((count, key) => {
+      if (count > 1) dups.add(key);
+    });
+    return dups;
+  }, [cards]);
 
   return (
     <div className="min-h-screen bg-slate-100 text-slate-900 flex flex-col">
@@ -403,17 +434,21 @@ export default function App() {
 
                 {/* Cards List - New Entries Displayed Above */}
                 <div className="space-y-5">
-                  {cards.map((card) => (
-                    <ApplicationCard
-                      key={card.localId}
-                      card={card}
-                      canRemoveUnsaved={cards.length > 1}
-                      onChange={handleCardFieldChange}
-                      onResetAutoAppNo={handleResetAutoAppNo}
-                      onSubmitOrUpdate={handleSubmitOrUpdate}
-                      onRemoveUnsaved={handleRemoveUnsavedCard}
-                    />
-                  ))}
+                  {cards.map((card) => {
+                    const normAppNo = card.applicationNo.replace(/\s+/g, '').toUpperCase();
+                    return (
+                      <ApplicationCard
+                        key={card.localId}
+                        card={card}
+                        canRemoveUnsaved={cards.length > 1}
+                        isDuplicate={Boolean(normAppNo && duplicateAppNos.has(normAppNo))}
+                        onChange={handleCardFieldChange}
+                        onResetAutoAppNo={handleResetAutoAppNo}
+                        onSubmitOrUpdate={handleSubmitOrUpdate}
+                        onRemoveUnsaved={handleRemoveUnsavedCard}
+                      />
+                    );
+                  })}
                 </div>
               </section>
             )}

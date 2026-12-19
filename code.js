@@ -33,6 +33,10 @@ function normalizeHeader(value) {
   return String(value || "").replace(/\s+/g, " ").trim();
 }
 
+function normalizeApplicationNo(value) {
+  return String(value || "").replace(/\s+/g, "").toUpperCase();
+}
+
 function jsonResponse(payload) {
   return ContentService.createTextOutput(JSON.stringify(payload))
     .setMimeType(ContentService.MimeType.JSON);
@@ -199,7 +203,111 @@ function onOpen() {
   SpreadsheetApp.getUi()
     .createMenu("⭐ CMKAMAL TOOLS")
     .addItem("🔄 Update Total Applications (Master)", "syncAllMasterTotalsWithAlert")
+    .addSeparator()
+    .addItem("⚠️ Check Duplicate आवेदन संख्या", "checkDuplicateApplicationNosWithAlert")
     .addToUi();
+}
+
+/**
+ * Prevents entering duplicate 'आवेदन संख्या' directly inside the Data sheet.
+ */
+function onEdit(e) {
+  try {
+    if (!e || !e.range) return;
+    var sheet = e.range.getSheet();
+    if (!sheet || sheet.getName() !== DATA_SHEET_NAME) return;
+    if (e.range.getRow() < 2) return;
+    if (e.range.getNumRows() > 1 || e.range.getNumColumns() > 1) return;
+
+    var dataCols = getHeaderMap(sheet);
+    var appNoIdx = findColumnIndex(dataCols, HEADERS.APPLICATION_NO, ["APPLICATION NO"]);
+    if (appNoIdx === -1) return;
+
+    if (e.range.getColumn() !== appNoIdx + 1) return;
+
+    var newVal = normalizeApplicationNo(e.value);
+    if (!newVal) return;
+
+    if (isApplicationNoDuplicate(sheet, { applicationNo: appNoIdx }, newVal, e.range.getRow())) {
+      e.range.setValue(e.oldValue !== undefined ? e.oldValue : "");
+      SpreadsheetApp.getUi().alert(
+        "Duplicate आवेदन संख्या",
+        "आवेदन संख्या '" + newVal + "' पहले से मौजूद है।\nNo two आवेदन संख्या can be the same. Previous value restored.",
+        SpreadsheetApp.getUi().ButtonSet.OK
+      );
+    }
+  } catch (err) {
+    // Ignore trigger UI errors in headless contexts
+  }
+}
+
+/**
+ * Scans the Data sheet for duplicate 'आवेदन संख्या', highlights them in light red,
+ * and shows a summary dialog.
+ */
+function checkDuplicateApplicationNosWithAlert() {
+  var ui = SpreadsheetApp.getUi();
+  var ss = SpreadsheetApp.getActiveSpreadsheet();
+  var dataSheet = ss.getSheetByName(DATA_SHEET_NAME);
+
+  if (!dataSheet) {
+    ui.alert("Error", "Sheet '" + DATA_SHEET_NAME + "' not found.", ui.ButtonSet.OK);
+    return;
+  }
+
+  var dataCols = ensureDataHeaders(dataSheet);
+  var lastRow = dataSheet.getLastRow();
+  if (lastRow < 2 || dataCols.applicationNo === -1) {
+    ui.alert("Duplicate Check", "No records found in Data sheet.", ui.ButtonSet.OK);
+    return;
+  }
+
+  var appRange = dataSheet.getRange(2, dataCols.applicationNo + 1, lastRow - 1, 1);
+  var values = appRange.getDisplayValues();
+  var backgrounds = appRange.getBackgrounds();
+  var counts = {};
+
+  for (var i = 0; i < values.length; i++) {
+    var norm = normalizeApplicationNo(values[i][0]);
+    if (norm) {
+      counts[norm] = (counts[norm] || 0) + 1;
+    }
+  }
+
+  var duplicateList = [];
+  var duplicateRows = 0;
+  var newBackgrounds = [];
+
+  for (var r = 0; r < values.length; r++) {
+    var valNorm = normalizeApplicationNo(values[r][0]);
+    if (valNorm && counts[valNorm] > 1) {
+      newBackgrounds.push(["#FEE2E2"]);
+      duplicateRows++;
+      if (duplicateList.indexOf(valNorm) === -1) {
+        duplicateList.push(valNorm);
+      }
+    } else {
+      newBackgrounds.push([backgrounds[r][0] === "#FEE2E2" ? "#FFFFFF" : backgrounds[r][0]]);
+    }
+  }
+
+  appRange.setBackgrounds(newBackgrounds);
+
+  if (duplicateRows === 0) {
+    ui.alert(
+      "No Duplicates Found",
+      "All 'आवेदन संख्या' entries in Data sheet are unique.",
+      ui.ButtonSet.OK
+    );
+  } else {
+    var preview = duplicateList.slice(0, 15).join("\n");
+    var extra = duplicateList.length > 15 ? "\n...and " + (duplicateList.length - 15) + " more" : "";
+    ui.alert(
+      "Duplicates Found (" + duplicateRows + " rows)",
+      "Duplicate 'आवेदन संख्या' cells have been highlighted in red:\n\n" + preview + extra,
+      ui.ButtonSet.OK
+    );
+  }
 }
 
 /**
@@ -339,12 +447,13 @@ function isApplicationNoDuplicate(dataSheet, dataCols, applicationNo, excludeRow
   if (lastRow < 2 || dataCols.applicationNo === -1) return false;
 
   var values = dataSheet.getRange(2, dataCols.applicationNo + 1, lastRow - 1, 1).getDisplayValues();
-  var target = String(applicationNo || "").trim().toUpperCase();
+  var target = normalizeApplicationNo(applicationNo);
+  if (!target) return false;
 
   for (var i = 0; i < values.length; i++) {
     var sheetRow = i + 2;
     if (excludeRowIndex && sheetRow === excludeRowIndex) continue;
-    var val = String(values[i][0] || "").trim().toUpperCase();
+    var val = normalizeApplicationNo(values[i][0]);
     if (val === target) return true;
   }
   return false;
@@ -481,7 +590,7 @@ function doPost(e) {
       if (isApplicationNoDuplicate(dataSheet, dataCols, validated.applicationNo, null)) {
         return jsonResponse({
           success: false,
-          error: "Application number '" + validated.applicationNo + "' already exists in Data sheet."
+          error: "आवेदन संख्या '" + validated.applicationNo + "' पहले से मौजूद है। दो आवेदन संख्या समान नहीं हो सकतीं। (Application number already exists in Data sheet.)"
         });
       }
 
@@ -504,6 +613,7 @@ function doPost(e) {
       var range = dataSheet.getRange(targetRowIndex, 1, 1, totalCols);
       range.setNumberFormat("@");
       range.setValues([newRow]);
+      SpreadsheetApp.flush();
 
       var totalApplications = updateMasterTotalForUser(
         masterSheet,
@@ -512,6 +622,7 @@ function doPost(e) {
         employee.ehrmsCode,
         employee.rowIndex
       );
+      SpreadsheetApp.flush();
       var nextSeqAfterSave = getNextApplicationNo(dataSheet, dataCols);
 
       return jsonResponse({
@@ -574,7 +685,7 @@ function doPost(e) {
       if (isApplicationNoDuplicate(dataSheet, dataCols, validated.applicationNo, resolvedRow)) {
         return jsonResponse({
           success: false,
-          error: "Application number '" + validated.applicationNo + "' is already used by another record."
+          error: "आवेदन संख्या '" + validated.applicationNo + "' पहले से किसी अन्य रिकॉर्ड में मौजूद है। दो आवेदन संख्या समान नहीं हो सकतीं। (Application number is already used by another record.)"
         });
       }
 
@@ -590,6 +701,7 @@ function doPost(e) {
       var appNoCell = dataSheet.getRange(resolvedRow, dataCols.applicationNo + 1);
       appNoCell.setNumberFormat("@");
       appNoCell.setValue(validated.applicationNo);
+      SpreadsheetApp.flush();
 
       var totalAfterUpdate = updateMasterTotalForUser(
         masterSheet,
@@ -598,6 +710,7 @@ function doPost(e) {
         employee.ehrmsCode,
         employee.rowIndex
       );
+      SpreadsheetApp.flush();
       var nextSeqAfterUpdate = getNextApplicationNo(dataSheet, dataCols);
 
       return jsonResponse({
